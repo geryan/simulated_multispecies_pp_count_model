@@ -45,4 +45,6 @@ truth <- c(
   gammas,
   delta_true
 )
-
+cbind(rownames(quants),
+      truth,
+      qt[, c(1, 5)])
