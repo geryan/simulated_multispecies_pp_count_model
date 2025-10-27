@@ -118,12 +118,15 @@ n_count <- 200
 n_pa <- 200
 n_po <- 300
 
-# sample data, not using bias as weighting (except for in po data case)
+# sample data, biasing collections of count and pa data
 not_na_idx <- which(!is.na(values(r[[1]])))
+
+sample_bias <- terra::extract(bias_corr, not_na_idx)[[1]]
 
 count_data_sample_cells <- sample(
   x = not_na_idx,
-  size = n_count
+  size = n_count,
+  prob = sample_bias
 )
 
 count_data <- tibble(
@@ -153,7 +156,8 @@ count_data <- tibble(
 
 pa_data_sample_cells <- sample(
   x = not_na_idx,
-  size = n_pa
+  size = n_pa,
+  prob = sample_bias
 )
 
 pa_data <- tibble(
