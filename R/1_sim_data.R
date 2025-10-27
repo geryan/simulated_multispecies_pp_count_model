@@ -9,7 +9,11 @@ library(purrr)
 set.seed(1066)
 
 # raster of covariate values
-covariate_rast <-rast("~/Documents/tki_work/vector_atlas/va_multispecies_sdm/data/raster/static_vars_agg_mech_nonzero_dist_from_sea.tif")
+va_multispecies_sdm_dir <- "~/Dropbox/github/va_multispecies_sdm"
+# va_multispecies_sdm_dir <- "~/Documents/tki_work/vector_atlas/va_multispecies_sdm"
+covariate_fpath <- file.path(va_multispecies_sdm_dir,
+                             "data/raster/static_vars_agg_mech_nonzero_dist_from_sea.tif")
+covariate_rast <- rast(covariate_fpath)
 
 
 target_covariate_names <-  c(
