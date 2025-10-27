@@ -2,8 +2,48 @@
 
 library("greta")
 
+# augment the data with integration (background) points
+
+# randomly assigned, to start with
+n_bg <- 100
+bg_data_sample_cells <- sample(
+  x = not_na_idx,
+  size = n_bg
+)
+
+total_area <- sum(terra::cellSize(r[[1]])[not_na_idx])
+
+bg_data <- tibble(
+  type = "bg",
+  cell = bg_data_sample_cells,
+  data_value = 0,
+  area = total_area / n_bg,
+  bias = terra::extract(bias_corr, cell)[[1]],
+  terra::extract(r, bg_data_sample_cells)
+) |>
+  expand_grid(
+    species = 1:3
+  ) |>
+  relocate(
+    species,
+    .after = type
+  )
+
+augmented_data <- all_data |>
+  mutate(
+    area = 1,
+    .after = data_value
+  ) |>
+  bind_rows(
+    bg_data
+  ) |>
+  mutate(
+    n = row_number(),
+    .after = species
+  )
+
 # get covariate values
-x <- sim_data |>
+x <- augmented_data |>
   select(
     all_of(target_covariate_names)
   ) |>
@@ -11,7 +51,10 @@ x <- sim_data |>
   as_data()
 
 # get bias values
-z <- sim_data[,"bias"] |>
+z <- augmented_data |>
+  select(
+    bias
+  ) |>
   as.matrix() |>
   as_data()
 
@@ -24,7 +67,7 @@ n_cov_abund <- ncol(x)
 n_cov_bias <- ncol(z)
 
 # number of species
-n_species <- length(unique(sim_data$species))
+n_species <- length(unique(augmented_data$species))
 
 ########### priors
 
@@ -98,7 +141,7 @@ bias <- exp(log_bias)
 ########## indices
 # count data index
 
-count_data_loc_sp_idx <- sim_data |>
+count_data_loc_sp_idx <- augmented_data |>
   filter(type == "count") |>
   select(
     location_id = n,
@@ -108,7 +151,7 @@ count_data_loc_sp_idx <- sim_data |>
 
 
 # pa index
-pa_data_loc_sp_idx <- sim_data |>
+pa_data_loc_sp_idx <- augmented_data |>
   filter(type == "pa") |>
   select(
     location_id = n,
@@ -117,7 +160,7 @@ pa_data_loc_sp_idx <- sim_data |>
   as.matrix()
 
 # po / bg index
-pobg_data_loc_sp_idx <- sim_data |>
+pobg_data_loc_sp_idx <- augmented_data |>
   filter(type %in% c("po", "bg")) |>
   select(
     location_id = n,
@@ -131,10 +174,10 @@ pobg_data_loc_sp_idx <- sim_data |>
 
 #### count data likelihood
 
-log_lambda_obs_count <-log_lambda[count_data_loc_sp_idx] #+
+log_lambda_obs_count <- log_lambda[count_data_loc_sp_idx] #+
 #sampling_re[count_data_index$sampling_method_id]
 
-count_data_response <- sim_data |>
+count_data_response <- augmented_data |>
   filter(type == "count") |>
   pull(data_value) |>
   as_data()
@@ -146,7 +189,7 @@ distribution(count_data_response) <- poisson(exp(log_lambda_obs_count))
 log_lambda_obs_pa <-log_lambda[pa_data_loc_sp_idx] #+
 #sampling_re[pa_data_index$sampling_method_id]
 
-pa_data_response <- sim_data |>
+pa_data_response <- augmented_data |>
   filter(type == "pa") |>
   pull(data_value) |>
   as_data()
@@ -159,13 +202,13 @@ distribution(pa_data_response) <- bernoulli(icloglog(log_lambda_obs_pa))
 #area_po <- 1 # very small
 
 # get weights from either set as 1 for po or weight from k-means clustering for bg
-area_pobg <- sim_data |>
+area_pobg <- augmented_data |>
   filter(type %in% c("po", "bg")) |>
   pull(area) |>
   as_data()
 
 
-po_data_response <- sim_data |>
+po_data_response <- augmented_data |>
   filter(type %in% c("po", "bg")) |>
   pull(data_value) |>
   as_data()

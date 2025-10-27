@@ -97,7 +97,8 @@ draws <- greta::mcmc(
 
 coda::gelman.diag(draws, autoburnin = FALSE)
 
-summary(draws)
+unlist(init_vals[[1]])
+summary(draws)$statistics[, "Mean"]
 
 mcmc_trace(
   x = draws,

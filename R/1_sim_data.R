@@ -47,7 +47,7 @@ global(r, range, na.rm = TRUE)
 
 
 # make up some coeffs for intercepts and slopes for three species
-alphas <- c(-2, -3, -3.5)
+alphas <- c(-1, -2, -2.5)
 
 betas <- matrix(
   data = c(
@@ -117,249 +117,136 @@ spp_eff_bias <- exp(spp_log_bias)  |>
 plot(spp_eff_bias)
 
 
-# sample data using bias as weighting
-
-# get samples of intensity in each cell
+# sample data, not using bias as weighting (except for in po data case)
 not_na_idx <- which(!is.na(values(r[[1]])))
-data_sample_cells <- sample(
-  x = not_na_idx,
-  size = 900,
-  prob = values(bias_corr)[not_na_idx]
-)
 
-bg_sample_cells  <- sample(
+count_data_sample_cells <- sample(
   x = not_na_idx,
   size = 100
 )
 
-sample_cells <- c(data_sample_cells, rep(bg_sample_cells, times = 3))
-
-intensitiy_samples <- values(intensity_rast)[sample_cells,]|>
-  as_tibble() |>
-  mutate(n = row_number()) |>
-  pivot_longer(
-    cols = starts_with("sp"),
-    names_to = "species",
-    values_to = "intensity"
-  )
-
-# also extract the values of bias at those cells
-bias_samples <- values(spp_eff_bias)[sample_cells,]|>
-  as_tibble() |>
-  mutate(n = row_number()) |>
-  pivot_longer(
-    cols = starts_with("sp"),
-    names_to = "species",
-    values_to = "bias"
-  )
-
-# also extract the covariate values at those cells
-cov_values <- values(r)[sample_cells,] |>
-  as_tibble()
-
-# match these intensities and simulate data from intensity
-area_po <- 1
-area_bg <- 1e5
-
-
-
-library(purrr)
-initial_sim_data <- expand_grid(
-  type = c("count", "pa", "po", "bg"),
-  species = c("sp1", "sp2", "sp3"),
-  n = 1:100
+count_data <- tibble(
+  type = "count",
+  cell = count_data_sample_cells,
+  terra::extract(intensity_rast, count_data_sample_cells),
+  terra::extract(r, count_data_sample_cells)
 ) |>
-  mutate(
-    n = row_number()
-  ) |>
-  left_join(
-    y = intensitiy_samples,
-    by = c("n", "species")
-  ) |>
-  left_join(
-    y = bias_samples,
-    by = c("n", "species")
+  pivot_longer(
+    cols = starts_with("sp"),
+    names_to = "species",
+    names_prefix = "sp",
+    values_to = "intensity"
   ) |>
   mutate(
-    area = ifelse(type == "bg", area_bg, area_po)
+    species = as.numeric(species),
+    data_value = rpois(n(), intensity)
   ) |>
-  rowwise() |>
-  mutate(
-    data_value = pmap(
-      .l = list(
-        intensity,
-        type,
-        bias,
-        area
-      ),
-      .f = function(intensity, type, bias, area){
-        
-        if(type == "count"){
-          rpois(1, intensity)
-        } else if (type == "pa") {
-          rbinom(
-            n = 1,
-            size = 1,
-            p = inverse_cloglog(log(intensity))
-          )
-        } else if(type == "po"){
-          rpois(
-            n = 1,
-            lambda = exp(
-              log(intensity) +
-                log(bias) +
-                log(area)
-            )
-          )
-        } else if(type == "bg"){
-          0
-        }
-      }
-    ) |>
-      unlist()
+  relocate(
+    species,
+    data_value,
+    .after = type
   ) |>
-  ungroup() |>
-  bind_cols(
-    cov_values
-  ) |>
-  filter(
-    !((type == "po") & (data_value == 0))
+  select(
+    -intensity
   )
-# po > 1 get rid of or leave?
 
-table(
-  initial_sim_data$data_value,
-  initial_sim_data$species,
-  initial_sim_data$type
-)
-
-
-#### extra presence_only samples
-
-extra_sample_cells <- sample(
+pa_data_sample_cells <- sample(
   x = not_na_idx,
-  size = 3000,
-  prob = values(bias_corr)[not_na_idx]
+  size = 100
 )
 
-
-extra_intensitiy_samples <- values(intensity_rast)[extra_sample_cells,]|>
-  as_tibble() |>
-  mutate(n = row_number()) |>
+pa_data <- tibble(
+  type = "pa",
+  cell = pa_data_sample_cells,
+  terra::extract(intensity_rast, pa_data_sample_cells),
+  terra::extract(r, pa_data_sample_cells)
+) |>
   pivot_longer(
     cols = starts_with("sp"),
     names_to = "species",
+    names_prefix = "sp",
     values_to = "intensity"
+  ) |>
+  mutate(
+    species = as.numeric(species),
+    data_value = rbinom(
+      n = n(),
+      size = 1,
+      p = inverse_cloglog(log(intensity))
+    )
+  ) |>
+  relocate(
+    species,
+    data_value,
+    .after = type
+  ) |>
+  select(
+    -intensity
   )
 
-# also extract the values of bias at those cells
-extra_bias_samples <- values(spp_eff_bias)[extra_sample_cells,]|>
-  as_tibble() |>
-  mutate(n = row_number()) |>
+# for presence only, just sample locations proportionally to the product of
+# intensity and bias for that species
+
+spp_bias_intensity <- exp(spp_log_bias + log(intensity_rast))
+
+po_data_sample_cells_sp1 <- sample(
+  x = not_na_idx,
+  size = 100,
+  prob = values(spp_bias_intensity[[1]])[not_na_idx]
+)
+po_data_sample_cells_sp2 <- sample(
+  x = not_na_idx,
+  size = 100,
+  prob = values(spp_bias_intensity[[2]])[not_na_idx]
+)
+po_data_sample_cells_sp3 <- sample(
+  x = not_na_idx,
+  size = 100,
+  prob = values(spp_bias_intensity[[3]])[not_na_idx]
+)
+
+po_data <- tibble(
+  type = "po",
+  sp1 = po_data_sample_cells_sp1,
+  sp2 = po_data_sample_cells_sp2,
+  sp3 = po_data_sample_cells_sp3
+) |>
   pivot_longer(
     cols = starts_with("sp"),
     names_to = "species",
-    values_to = "bias"
+    values_to = "cell",
+    names_prefix = "sp"
+  ) |>
+  mutate(
+    species = as.numeric(species),
+    data_value = 1,
+    terra::extract(r, cell)
+  ) |>
+  relocate(
+    species,
+    data_value,
+    .after = type
   )
-
-# also extract the covariate values at those cells
-cov_values <- values(r)[extra_sample_cells,] |>
-  as_tibble()
-
-
-extra_po_samples <- expand_grid(
-  type = "po",
-  species = c("sp1", "sp2", "sp3"),
-  n = 1:1000
+  
+all_data <- bind_rows(
+  count_data,
+  pa_data,
+  po_data
 ) |>
   mutate(
-    n = row_number()
-  ) |>
-  left_join(
-    y = extra_intensitiy_samples,
-    by = c("n", "species")
-  ) |>
-  left_join(
-    y = extra_bias_samples,
-    by = c("n", "species")
-  ) |>
-  mutate(
-    area = ifelse(type == "bg", area_bg, area_po)
-  ) |>
-  rowwise() |>
-  mutate(
-    data_value = pmap(
-      .l = list(
-        intensity,
-        type,
-        bias,
-        area
-      ),
-      .f = function(intensity, type, bias, area){
-        
-        if(type == "count"){
-          rpois(1, intensity)
-        } else if (type == "pa") {
-          rbinom(
-            n = 1,
-            size = 1,
-            p = inverse_cloglog(log(intensity))
-          )
-        } else if(type == "po"){
-          rpois(
-            n = 1,
-            lambda = exp(
-              log(intensity) +
-                log(bias) +
-                log(area)
-            )
-          )
-        } else if(type == "bg"){
-          0
-        }
-      }
-    ) |>
-      unlist()
-  ) |>
-  ungroup() |>
-  bind_cols(
-    cov_values
-  ) |>
-  filter(
-    !((type == "po") & (data_value == 0))
-  )
-# po > 1 get rid of or leave?
-
-table(
-  extra_po_samples$data_value,
-  extra_po_samples$species,
-  extra_po_samples$type
-)
-
-
-# combine_them
-sim_data <- bind_rows(
-  initial_sim_data,
-  extra_po_samples
-) |>
-  mutate(
-    n = row_number(),
-    species = sub(
-      "sp",
-      "",
-      species
-    ) |>
-      as.numeric()
+    bias = terra::extract(bias_corr, cell)[[1]],
+    .after = cell
   )
 
+
 table(
-  sim_data$data_value,
-  sim_data$species,
-  sim_data$type
+  all_data$data_value,
+  all_data$species,
+  all_data$type
 )
 
 table(
-  sim_data$species,
-  sim_data$type
+  all_data$species,
+  all_data$type
 )
 

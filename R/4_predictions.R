@@ -5,7 +5,7 @@
 ####### spatial predictions
 prednames <- target_covariate_names
 
-r <- covariate_rast
+r <- covariate_rast[[target_covariate_names]]
 
 layer_values <- values(r)
 naidx <- is.na(layer_values[,1])
