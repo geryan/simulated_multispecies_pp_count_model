@@ -5,7 +5,7 @@ library("greta")
 # augment the data with integration (background) points
 
 # randomly assigned, to start with
-n_bg <- 100
+n_bg <- 200
 bg_data_sample_cells <- sample(
   x = not_na_idx,
   size = n_bg
@@ -215,7 +215,7 @@ po_data_response <- augmented_data |>
 
 log_bias_obs_pobg <- log_bias[pobg_data_loc_sp_idx]
 
-log_lambda_obs_pobg <-log_lambda[pobg_data_loc_sp_idx]
+log_lambda_obs_pobg <- log_lambda[pobg_data_loc_sp_idx]
 
 distribution(po_data_response) <- poisson(
   exp(

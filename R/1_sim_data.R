@@ -42,18 +42,15 @@ target_covariate_names <-  c(
 
 r <- covariate_rast[[target_covariate_names]]
 
-global(r, mean, na.rm = TRUE)
-global(r, range, na.rm = TRUE)
-
 
 # make up some coeffs for intercepts and slopes for three species
-alphas <- c(-1, -2, -2.5)
+alphas <- c(0, -0.5, 0.5)
 
 betas <- matrix(
   data = c(
-    rep(0.2, 6),
-    rep(0.6, 6),
-    rep(-0.9, 6)
+    rnorm(6, 0, 0.1),
+    rnorm(6, 0, 0.1),
+    rnorm(6, 0, 0.1)
   ),
   ncol = 3
 )
@@ -117,12 +114,16 @@ spp_eff_bias <- exp(spp_log_bias)  |>
 plot(spp_eff_bias)
 
 
+n_count <- 200
+n_pa <- 200
+n_po <- 300
+
 # sample data, not using bias as weighting (except for in po data case)
 not_na_idx <- which(!is.na(values(r[[1]])))
 
 count_data_sample_cells <- sample(
   x = not_na_idx,
-  size = 100
+  size = n_count
 )
 
 count_data <- tibble(
@@ -152,7 +153,7 @@ count_data <- tibble(
 
 pa_data_sample_cells <- sample(
   x = not_na_idx,
-  size = 100
+  size = n_pa
 )
 
 pa_data <- tibble(
@@ -191,17 +192,17 @@ spp_bias_intensity <- exp(spp_log_bias + log(intensity_rast))
 
 po_data_sample_cells_sp1 <- sample(
   x = not_na_idx,
-  size = 100,
+  size = n_po,
   prob = values(spp_bias_intensity[[1]])[not_na_idx]
 )
 po_data_sample_cells_sp2 <- sample(
   x = not_na_idx,
-  size = 100,
+  size = n_po,
   prob = values(spp_bias_intensity[[2]])[not_na_idx]
 )
 po_data_sample_cells_sp3 <- sample(
   x = not_na_idx,
-  size = 100,
+  size = n_po,
   prob = values(spp_bias_intensity[[3]])[not_na_idx]
 )
 
